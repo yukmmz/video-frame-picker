@@ -1,0 +1,4 @@
+filename,fps,frame_1,sec_1,frame_2,sec_2,frame_3,sec_3,status
+clip_a.mp4,29.970030,42,1.401400,158,5.271933,0,0.000000,OK
+"b,quoted.mov",60.000000,,,7,0.116667,,,
+clip_c.webm,25.000000,,,,,,,BUST

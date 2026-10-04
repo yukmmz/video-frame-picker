@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Video Frame Picker</title>
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="description" content="Pick N numbered frames per video by eye and log their frame numbers and times to a CSV — in the browser, nothing is uploaded.">
+<!-- Link previews (LINE / Slack / X). og:image must be an absolute URL. -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="Video Frame Picker">
+<meta property="og:description" content="Pick N numbered frames per video by eye and log their frame numbers and times to a CSV — in the browser, nothing is uploaded.">
+<meta property="og:url" content="https://yukmmz.github.io/video-frame-picker/">
+<meta property="og:image" content="https://yukmmz.github.io/video-frame-picker/icon-192.png">
+<meta name="twitter:card" content="summary">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="app-header">
+  <div class="app-brand">
+    <h1 class="app-title">Video Frame Picker</h1>
+    <span id="appVersion" class="app-version" data-i18n-title="c.changelog" title="更新履歴"></span>
+  </div>
+  <div class="tools">
+    <button id="openFolderBtn" class="btn" type="button" data-i18n="openFolder" data-i18n-title="openFolderTitle">フォルダを開く</button>
+    <button id="openFilesBtn" class="btn" type="button" data-i18n="openFiles" data-i18n-title="openFilesTitle">動画を選ぶ</button>
+    <button id="loadCsvBtn" class="btn" type="button" data-i18n="loadCsv" data-i18n-title="loadCsvTitle">CSV 読込</button>
+    <button id="saveCsvBtn" class="btn" type="button" data-i18n="saveCsv" data-i18n-title="saveCsvTitle">CSV 保存</button>
+  </div>
+  <span id="modeLabel" class="mode-label"></span>
+  <!-- Label and icon follow the state in syncFullscreenBtn(): corners out = expand, corners in = shrink -->
+  <button id="fullscreen-btn" class="btn btn-icon" type="button" title="全画面表示" aria-label="全画面表示">
+    <svg class="fs-icon fs-enter" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>
+    <svg class="fs-icon fs-exit" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M20 15h-5v5M4 15h5v5"/></svg>
+  </button>
+  <button id="feedback-btn" class="btn btn-icon" type="button"
+          data-i18n-title="c.feedback" data-i18n-aria-label="c.feedback" title="フィードバックを送る" aria-label="フィードバックを送る"><span class="fb-mark" aria-hidden="true">FB</span></button>
+  <button id="help-btn" class="btn btn-icon" type="button"
+          data-i18n-title="c.help" data-i18n-aria-label="c.help" title="使い方" aria-label="使い方">?</button>
+  <button id="settings-btn" class="btn btn-icon" type="button"
+          data-i18n-title="c.settings" data-i18n-aria-label="c.settings"
+          title="設定" aria-label="設定" aria-expanded="false">⚙</button>
+</header>
+
+<input id="filesInput" type="file" multiple accept="video/*,.mp4,.mov,.m4v,.webm,.mkv,.avi" hidden>
+<input id="dirInput" type="file" webkitdirectory multiple hidden>
+<input id="csvInput" type="file" accept=".csv,text/csv" hidden>
+
+<main id="main">
+  <!-- Before any video is loaded -->
+  <section id="empty" class="empty">
+    <h2 data-i18n="emptyTitle">動画を読み込んでください</h2>
+    <p data-i18n="emptyLead"></p>
+    <div class="empty-actions">
+      <button id="emptyFolderBtn" class="btn btn-primary" type="button" data-i18n="openFolder">フォルダを開く</button>
+      <button id="emptyFilesBtn" class="btn" type="button" data-i18n="openFiles">動画を選ぶ</button>
+    </div>
+    <p class="empty-note" data-i18n="emptyDrop"></p>
+    <p id="emptyFolderNote" class="empty-note"></p>
+  </section>
+
+  <!-- The picker: video with the Python version's on-screen panels on top -->
+  <section id="stage" class="stage" hidden>
+    <div id="videoBox" class="video-box">
+      <!-- zoom / pan is a transform on this layer only; the text panels stay put -->
+      <div id="viewport" class="viewport">
+        <video id="video" playsinline muted preload="auto"></video>
+        <!-- previous frame, drawn faintly on top (key o) -->
+        <video id="ghost" class="ghost" playsinline muted preload="auto" hidden></video>
+      </div>
+      <div id="infoPanel" class="info-panel"></div>
+      <div id="zoomBadge" class="zoom-badge" hidden></div>
+      <aside id="listPanel" class="list-panel" hidden>
+        <div class="list-head">
+          <span data-i18n="listTitle">動画一覧</span>
+          <button id="listClose" class="btn btn-icon list-close" type="button" data-i18n-title="c.close" data-i18n-aria-label="c.close">✕</button>
+        </div>
+        <div id="listBody" class="list-body"></div>
+      </aside>
+      <div id="savedBadge" class="saved-badge" hidden></div>
+      <div id="helpPanel" class="help-panel"></div>
+      <div id="videoMsg" class="video-msg" hidden></div>
+    </div>
+
+    <div id="seekBar" class="seek-bar" role="slider" tabindex="-1"
+         data-i18n-aria-label="seek" aria-label="再生位置" aria-valuemin="0">
+      <div id="seekFill" class="seek-fill"></div>
+      <div id="seekMarks" class="seek-marks"></div>
+      <div id="seekHead" class="seek-head"></div>
+    </div>
+
+    <!-- playback speed: slider + typed value + presets (opened by the speed button) -->
+    <div id="speedPanel" class="speed-panel" hidden>
+      <span class="speed-label" data-i18n="speedLabel">再生速度</span>
+      <input id="speedRange" class="speed-range" type="range" min="0.1" max="5" step="0.05" value="1"
+             data-i18n-aria-label="speedLabel">
+      <input id="speedInput" class="text-input speed-input" type="text" inputmode="decimal" autocomplete="off"
+             spellcheck="false" data-i18n-aria-label="speedLabel"><span class="speed-x">×</span>
+      <div id="speedPresets" class="speed-presets"></div>
+    </div>
+
+    <div class="controls">
+      <div class="ctl-group">
+        <button id="playBtn" class="btn ctl ctl-play" type="button" data-i18n-title="play" data-i18n-aria-label="play">▶</button>
+        <button id="speedBtn" class="btn ctl ctl-speed" type="button" data-i18n-title="speedTitle" data-i18n-aria-label="speedTitle">1×</button>
+        <button id="headBtn" class="btn ctl" type="button" data-i18n-title="head" data-i18n-aria-label="head">⏮</button>
+        <button id="fastBackBtn" class="btn ctl" type="button" data-i18n-title="fastBack" data-i18n-aria-label="fastBack">«</button>
+        <button id="backBtn" class="btn ctl" type="button" data-i18n-title="back" data-i18n-aria-label="back">‹</button>
+        <div class="step-box">
+          <button id="stepDownBtn" class="btn ctl ctl-sm" type="button" data-i18n-title="stepDown" data-i18n-aria-label="stepDown">−</button>
+          <button id="stepValueBtn" class="btn ctl step-value" type="button" data-i18n-title="stepEdit" data-i18n-aria-label="stepEdit">1</button>
+          <button id="stepUpBtn" class="btn ctl ctl-sm" type="button" data-i18n-title="stepUp" data-i18n-aria-label="stepUp">＋</button>
+        </div>
+        <button id="fwdBtn" class="btn ctl" type="button" data-i18n-title="fwd" data-i18n-aria-label="fwd">›</button>
+        <button id="fastFwdBtn" class="btn ctl" type="button" data-i18n-title="fastFwd" data-i18n-aria-label="fastFwd">»</button>
+      </div>
+      <div id="slotButtons" class="ctl-group slots"></div>
+      <div class="ctl-group">
+        <button id="excludeBtn" class="btn ctl ctl-exclude" type="button" data-i18n="exclude" data-i18n-title="excludeTitle">除外</button>
+        <button id="prevVideoBtn" class="btn ctl" type="button" data-i18n-title="prevVideo" data-i18n-aria-label="prevVideo">⏴</button>
+        <button id="nextVideoBtn" class="btn ctl" type="button" data-i18n-title="nextVideo" data-i18n-aria-label="nextVideo">⏵</button>
+        <button id="nextPendingBtn" class="btn ctl" type="button" data-i18n-title="nextPending" data-i18n-aria-label="nextPending">⏭</button>
+      </div>
+      <div class="ctl-group">
+        <button id="undoBtn" class="btn ctl" type="button" data-i18n-title="undo" data-i18n-aria-label="undo">↶</button>
+        <button id="ghostBtn" class="btn ctl" type="button" data-i18n-title="ghost" data-i18n-aria-label="ghost" aria-pressed="false">◐</button>
+        <button id="listBtn" class="btn ctl" type="button" data-i18n-title="listTitle" data-i18n-aria-label="listTitle" aria-pressed="false">☰</button>
+      </div>
+    </div>
+  </section>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <div id="dropHint" class="drop-hint" hidden></div>
+</main>
+
+<!-- Settings sheet. The common rows (language, share, changelog, other apps,
+     clear data) are the same in every yukmmz.github.io app; app rows sit between. -->
+<div id="sheet-backdrop" class="backdrop" hidden></div>
+
+<section id="settings-panel" class="sheet" hidden data-i18n-aria-label="c.settings" aria-label="設定">
+  <div class="sheet-head">
+    <h2 class="sheet-title" data-i18n="c.settings">設定</h2>
+    <button id="settings-close" class="btn btn-icon" type="button"
+            data-i18n-aria-label="c.close" data-i18n-title="c.close" aria-label="閉じる" title="閉じる">✕</button>
+  </div>
+
+  <div class="sheet-row">
+    <span class="sheet-label" data-i18n="c.language">言語</span>
+    <select id="lang-select" class="select" data-i18n-aria-label="c.language" aria-label="言語">
+      <option value="ja">日本語</option>
+      <option value="en">English</option>
+    </select>
+  </div>
+
+  <div class="sheet-row">
+    <span class="sheet-label"><span data-i18n="settingsFast"></span><br><small id="fastNote"></small></span>
+    <div class="stepper" role="group" data-i18n-aria-label="settingsFast">
+      <button id="fastMinus" class="btn btn-round" type="button" data-i18n-aria-label="minus" data-i18n-title="minus">−</button>
+      <span id="fastValue" class="stepper-value">3x</span>
+      <button id="fastPlus" class="btn btn-round" type="button" data-i18n-aria-label="plus" data-i18n-title="plus">＋</button>
+    </div>
+  </div>
+
+  <div class="sheet-row">
+    <span class="sheet-label"><span data-i18n="settingsNum"></span><br><small data-i18n="settingsNumNote"></small></span>
+    <div class="stepper" role="group" data-i18n-aria-label="settingsNum">
+      <button id="numMinus" class="btn btn-round" type="button" data-i18n-aria-label="minus" data-i18n-title="minus">−</button>
+      <span id="numValue" class="stepper-value">1</span>
+      <button id="numPlus" class="btn btn-round" type="button" data-i18n-aria-label="plus" data-i18n-title="plus">＋</button>
+    </div>
+  </div>
+  <p id="numHiddenNote" class="sheet-note" hidden></p>
+
+  <div class="sheet-row">
+    <span class="sheet-label" data-i18n="settingsStep">step の初期値</span>
+    <input id="stepDefault" class="text-input num-input" type="number" min="1" max="100000" step="1" inputmode="numeric"
+           data-i18n-aria-label="settingsStep">
+  </div>
+
+  <div class="sheet-row">
+    <span class="sheet-label" data-i18n="settingsExts">読み込む拡張子</span>
+    <input id="extsInput" class="text-input" type="text" spellcheck="false" autocomplete="off"
+           data-i18n-aria-label="settingsExts">
+  </div>
+
+  <div class="sheet-row">
+    <label class="sheet-label" for="recursiveInput" data-i18n="settingsRecursive">サブフォルダも探す</label>
+    <input id="recursiveInput" class="check" type="checkbox">
+  </div>
+
+  <div class="sheet-row">
+    <span class="sheet-label" data-i18n="c.share">共有</span>
+    <button id="qrBtn" class="btn" type="button" data-i18n="c.showQr">QR コードを表示</button>
+  </div>
+
+  <div class="sheet-row">
+    <span class="sheet-label" data-i18n="c.changelog">更新履歴</span>
+    <button id="changelogBtn" class="btn" type="button" data-i18n="c.showChangelog">表示</button>
+  </div>
+
+  <div class="sheet-row">
+    <span class="sheet-label" data-i18n="c.otherApps">他のアプリ</span>
+    <a id="otherAppsLink" class="btn" href="https://yukmmz.github.io/" target="_blank" rel="noopener"
+       data-i18n="c.openPortal">アプリ一覧を開く</a>
+  </div>
+
+  <div class="sheet-row">
+    <span class="sheet-label" data-i18n="c.data">データ</span>
+    <button id="clearDataBtn" class="btn btn-danger" type="button" data-i18n="c.clearData">保存データを消す</button>
+  </div>
+</section>
+
+<!-- QR オーバーレイ: アプリURL（左）とソースリポジトリURL（右） -->
+<div id="qrOverlay" class="overlay" hidden>
+  <div class="qrcard">
+    <div class="qrrow">
+      <div class="qrcol">
+        <div class="qrlabel">App</div>
+        <img class="qrImg" src="qr.svg" alt="QR code for the app URL">
+        <div class="qrurl" id="qrUrl"></div>
+      </div>
+      <div class="qrcol">
+        <div class="qrlabel">Source</div>
+        <img class="qrImg" src="src-qr.svg" alt="QR code for the source repository">
+        <div class="qrurl" id="qrSrcUrl"></div>
+      </div>
+    </div>
+    <button id="qrClose" class="btn" type="button" data-i18n="c.close">閉じる</button>
+  </div>
+</div>
+
+<!-- 更新履歴: 新しい順。中身は strings.js の CHANGELOG から組み立てる -->
+<div id="changelogOverlay" class="overlay" hidden>
+  <div class="qrcard changelog-card" role="dialog" data-i18n-aria-label="c.changelog" aria-label="更新履歴">
+    <h2 class="changelog-title" data-i18n="c.changelog">更新履歴</h2>
+    <div id="changelogList" class="changelog-list"></div>
+    <button id="changelogClose" class="btn" type="button" data-i18n="c.close">閉じる</button>
+  </div>
+</div>
+
+<!-- 使い方: ヘッダーの ? または ? キーで開く -->
+<div id="helpOverlay" class="overlay" hidden>
+  <div class="qrcard changelog-card help-card" role="dialog" data-i18n-aria-label="c.help" aria-label="使い方">
+    <h2 class="changelog-title" data-i18n="c.help">使い方</h2>
+    <div class="changelog-list help-body" data-i18n-html="help"></div>
+    <button id="helpClose" class="btn" type="button" data-i18n="c.close">閉じる</button>
+  </div>
+</div>
+
+<!-- fps check: every time videos are opened. Same fps everywhere -> one number; otherwise one row per video. -->
+<div id="fpsConfirmOverlay" class="overlay" hidden>
+  <form id="fpsConfirmForm" class="qrcard changelog-card fpsc-card" role="dialog" data-i18n-aria-label="fpscTitle" aria-label="fps" novalidate>
+    <h2 class="changelog-title" data-i18n="fpscTitle">動画の fps を確認してください</h2>
+    <p id="fpscLead" class="fps-reason"></p>
+    <p id="fpscSlowmo" class="fpsc-slowmo" data-i18n="fpscSlowmoNote" hidden></p>
+    <label class="fps-row fpsc-all-row">
+      <span data-i18n="fpscAllLabel">全動画の fps</span>
+      <input id="fpscAll" class="text-input fpsc-all" type="text" inputmode="decimal" autocomplete="off" spellcheck="false"
+             data-i18n-aria-label="fpscAllLabel" data-i18n-placeholder="fpsPlaceholder">
+    </label>
+    <div id="fpscPresets" class="fpsc-presets"></div>
+    <button id="fpscToggle" class="btn fpsc-toggle" type="button" aria-expanded="false" data-i18n="fpscShowList">動画ごとに見る・直す ▾</button>
+    <div id="fpscTable" class="fpsc-table" hidden></div>
+    <p class="fps-help" data-i18n="fpscWhy"></p>
+    <p id="fpscError" class="feedback-status err" role="status" aria-live="polite"></p>
+    <div class="feedback-actions">
+      <button id="fpscStart" class="btn btn-primary" type="submit" data-i18n="fpscStart">この fps で始める</button>
+    </div>
+  </form>
+</div>
+
+<!-- fps: shown when the file does not tell its frame rate (never guessed silently), or when the fps on screen is clicked -->
+<div id="fpsOverlay" class="overlay" hidden>
+  <form id="fpsForm" class="qrcard changelog-card fps-card" role="dialog" data-i18n-aria-label="fpsTitle" aria-label="fps" novalidate>
+    <h2 class="changelog-title" data-i18n="fpsTitle">fps</h2>
+    <p id="fpsReason" class="fps-reason"></p>
+    <p class="fps-help" data-i18n="fpsHelp"></p>
+    <label class="fps-row">
+      <span>fps</span>
+      <input id="fpsInput" class="text-input" type="text" inputmode="decimal" autocomplete="off" spellcheck="false"
+             data-i18n-placeholder="fpsPlaceholder" data-i18n-aria-label="fpsTitle">
+    </label>
+    <p id="fpsSuggest" class="fps-suggest"></p>
+    <p id="fpsError" class="feedback-status err" role="status" aria-live="polite"></p>
+    <div class="feedback-actions">
+      <button id="fpsCancel" class="btn" type="button" data-i18n="c.close">閉じる</button>
+      <button id="fpsMeasureBtn" class="btn" type="button" data-i18n="fpsMeasure">再生して測る</button>
+      <button id="fpsApply" class="btn btn-primary" type="submit" data-i18n="fpsApply">この fps を使う</button>
+    </div>
+  </form>
+</div>
+
+<!-- Feedback: the header FB button opens this; sendFeedback() posts to the shared GAS web app -->
+<div id="feedbackOverlay" class="overlay" hidden>
+  <form id="feedbackForm" class="qrcard changelog-card feedback-card" role="dialog"
+        data-i18n-aria-label="c.feedback" aria-label="フィードバックを送る" novalidate>
+    <h2 class="changelog-title" data-i18n="c.feedback">フィードバックを送る</h2>
+    <p class="feedback-lead" data-i18n="c.feedbackLead"></p>
+    <textarea id="feedbackMessage" class="feedback-message" maxlength="2000" rows="6" required
+              data-i18n-placeholder="c.feedbackPlaceholder" data-i18n-aria-label="c.feedbackMessage"></textarea>
+    <input id="feedbackContact" class="feedback-contact" type="text" maxlength="200" autocomplete="email"
+           data-i18n-placeholder="c.feedbackContact" data-i18n-aria-label="c.feedbackContact">
+    <!-- honeypot: invisible to people, bots fill it in and are ignored by the server -->
+    <input id="feedbackWebsite" class="feedback-hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <p class="feedback-note" data-i18n="c.feedbackNote"></p>
+    <p id="feedbackStatus" class="feedback-status" role="status" aria-live="polite"></p>
+    <div class="feedback-actions">
+      <button id="feedbackClose" class="btn" type="button" data-i18n="c.close">閉じる</button>
+      <button id="feedbackSend" class="btn btn-primary" type="submit" data-i18n="c.feedbackSend">送信</button>
+    </div>
+  </form>
+</div>
+
+<script src="i18n.js"></script>
+<script src="core.js"></script>
+<script src="strings.js"></script>
+<script src="main.js"></script>
+</body>
+</html>
