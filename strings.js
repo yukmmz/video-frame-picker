@@ -6,7 +6,7 @@
 /* Single source of truth for the version and the URLs. The QR images encode
  * these same URLs, and the deploy check greps APP_VERSION out of the published
  * file — so bump it here and nowhere else. */
-var APP_VERSION = '1.0.0';
+var APP_VERSION = '1.1.0';
 var APP_URL = 'https://yukmmz.github.io/video-frame-picker/';
 var SRC_URL = 'https://github.com/yukmmz/video-frame-picker';
 /* Shared feedback endpoint (Google Apps Script web app, one for every yukmmz.github.io app).
@@ -17,6 +17,10 @@ var APP_ID = 'video-frame-picker';
 /* What changed, newest first. The first entry must match APP_VERSION (tested).
  * Written for users, in both languages. */
 var CHANGELOG = [
+  { version: '1.1.0', date: '2026-10-12', items: [
+    { ja: 'ご要望を受けて、動画の音を出せるようにしました（🔇 ボタンか m キー）。最初は今までどおり音なしで、選んだ状態は次に開いたときも残ります',
+      en: 'By request: you can now turn the video sound on (the 🔇 button or the m key). It starts muted as before, and your choice is kept for next time' }
+  ] },
   { version: '1.0.0', date: '2026-10-05', items: [
     { ja: '最初の公開版です。動画ごとに選んだフレームの番号と時刻を CSV に記録します（Python 版 Video Frame Picker GUI の Web 版）',
       en: 'First public release: record the frame number and time of the moments you pick in each video to a CSV (the web version of the Python Video Frame Picker GUI)' },
@@ -57,6 +61,7 @@ var HELP_JA =
   '<tr><td><kbd>N</kbd> / <kbd>P</kbd></td><td>次 / 前の未完了の動画（OK・除外を飛ばす）</td></tr>' +
   '<tr><td><kbd>⌘</kbd>/<kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>直前の記録・消去・除外を取り消す</td></tr>' +
   '<tr><td><kbd>o</kbd></td><td>1つ前のフレームを薄く重ねる（変化した瞬間を見つけやすい）</td></tr>' +
+  '<tr><td><kbd>m</kbd></td><td>音あり / 音なし（最初は音なし。選んだ状態を覚える）</td></tr>' +
   '<tr><td><kbd>v</kbd></td><td>動画一覧（状態と記録。押すとその動画へ）</td></tr>' +
   '<tr><td><kbd>0</kbd></td><td>拡大を元に戻す（拡大はホイール・ピンチ、移動はドラッグ、ダブルクリックでも戻る）</td></tr>' +
   '<tr><td><kbd>?</kbd> / <kbd>Esc</kbd></td><td>この窓を開く / 窓を閉じる</td></tr>' +
@@ -107,6 +112,7 @@ var HELP_EN =
   '<tr><td><kbd>N</kbd> / <kbd>P</kbd></td><td>Next / previous unfinished video (skips OK and excluded)</td></tr>' +
   '<tr><td><kbd>⌘</kbd>/<kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>Undo the last record, clear or exclude</td></tr>' +
   '<tr><td><kbd>o</kbd></td><td>Overlay the previous frame faintly (to spot the moment something changes)</td></tr>' +
+  '<tr><td><kbd>m</kbd></td><td>Sound on / off (muted at first; your choice is remembered)</td></tr>' +
   '<tr><td><kbd>v</kbd></td><td>Video list (status and picks; click to go there)</td></tr>' +
   '<tr><td><kbd>0</kbd></td><td>Reset the zoom (zoom with the wheel or a pinch, pan by dragging, double-click also resets)</td></tr>' +
   '<tr><td><kbd>?</kbd> / <kbd>Esc</kbd></td><td>Open this window / close windows</td></tr>' +
@@ -221,6 +227,7 @@ var STRINGS = {
     nextPending: '次の未完了の動画（N）',
     undo: '取り消し（⌘Z / Ctrl+Z）',
     ghost: '1つ前のフレームを重ねて表示（o）',
+    sound: '音あり / 音なし（m）',
     listTitle: '動画一覧（v）',
     allDone: 'ほかに未完了の動画はありません。',
     nothingToUndo: '取り消せる操作はありません。',
@@ -342,6 +349,7 @@ var STRINGS = {
     nextPending: 'Next unfinished video (N)',
     undo: 'Undo (⌘Z / Ctrl+Z)',
     ghost: 'Overlay the previous frame (o)',
+    sound: 'Sound on / off (m)',
     listTitle: 'Video list (v)',
     allDone: 'No other unfinished video.',
     nothingToUndo: 'Nothing to undo.',

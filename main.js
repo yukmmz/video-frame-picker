@@ -501,6 +501,7 @@ function openVideo(newIdx) {
   currentUrl = URL.createObjectURL(curItem().file);
   showVideoMsg(t('loadingVideo'));
   els.video.src = currentUrl;
+  applySound();
   els.video.load();
   els.ghost.hidden = true;
   if (settings.ghost) { els.ghost.src = currentUrl; els.ghost.load(); }
@@ -563,6 +564,7 @@ function measureFps(video) {
       done = true;
       video.pause();
       video.playbackRate = S.speed;
+      applySound();
       var gaps = [];
       for (var i = 1; i < times.length; i++) gaps.push(times[i] - times[i - 1]);
       resolve({ result: C.analyzeGaps(gaps), blocked: blocked && times.length < 2 });
@@ -658,6 +660,19 @@ function toggleGhost() {
   settings.ghost = !settings.ghost;
   saveSettings();
   syncGhost();
+  syncToggleButtons();
+}
+
+/* ------------------------------------------------------------ sound (m) */
+
+/** Muted unless the user turned sound on. The fps measurement mutes the video
+ *  for a moment and calls this to put the choice back; #ghost stays muted. */
+function applySound() { els.video.muted = !settings.sound; }
+
+function toggleSound() {
+  settings.sound = !settings.sound;
+  saveSettings();
+  applySound();
   syncToggleButtons();
 }
 
@@ -852,6 +867,8 @@ function scrollListToCurrent() {
 function syncToggleButtons() {
   els.ghostBtn.setAttribute('aria-pressed', settings.ghost ? 'true' : 'false');
   els.listBtn.setAttribute('aria-pressed', settings.showList ? 'true' : 'false');
+  els.soundBtn.setAttribute('aria-pressed', settings.sound ? 'true' : 'false');
+  els.soundBtn.textContent = settings.sound ? '🔊' : '🔇';
 }
 
 function gotoPending(dir) {
@@ -1125,7 +1142,7 @@ function renderHelpPanel() {
     '[-/[ ] step-1  [+/] ] step+1  [f] set step (number)',
     '[x] exclude / include  [n] next  [p] prev  [w] save',
     '[s] settings (N / shift speed)  [h] help on/off  [?] how to use',
-    '[Space] play  [up/down] speed  [N/P] next/prev unfinished  [o] prev-frame overlay',
+    '[Space] play  [up/down] speed  [N/P] next/prev unfinished  [o] prev-frame overlay  [m] sound',
     '[v] video list  [wheel/pinch] zoom  [0] reset zoom  [Cmd/Ctrl+Z] undo'
   ].join('\n');
 }
@@ -1237,6 +1254,7 @@ function onKeyDown(e) {
   if (act.type === 'settings') { e.preventDefault(); setSettingsOpen(true); return; }
   if (act.type === 'toggleList') { toggleList(); return; }
   if (act.type === 'toggleGhost') { toggleGhost(); return; }
+  if (act.type === 'toggleSound') { toggleSound(); return; }
   if (act.type === 'toggleHelp') {
     settings.showHelp = !settings.showHelp;
     saveSettings();
@@ -1609,7 +1627,7 @@ function init() {
    'seekBar', 'seekMarks', 'seekHead', 'headBtn', 'fastBackBtn', 'backBtn', 'stepDownBtn',
    'stepValueBtn', 'stepUpBtn', 'fwdBtn', 'fastFwdBtn', 'slotButtons', 'excludeBtn', 'prevVideoBtn',
    'nextVideoBtn', 'toast', 'dropHint', 'viewport', 'ghost', 'videoBox', 'zoomBadge', 'listPanel', 'listClose',
-   'listBody', 'playBtn', 'speedBtn', 'speedPanel', 'speedRange', 'speedInput', 'speedPresets', 'nextPendingBtn', 'undoBtn', 'ghostBtn', 'listBtn', 'fastNote', 'fastMinus', 'fastValue', 'fastPlus',
+   'listBody', 'playBtn', 'speedBtn', 'speedPanel', 'speedRange', 'speedInput', 'speedPresets', 'nextPendingBtn', 'undoBtn', 'ghostBtn', 'soundBtn', 'listBtn', 'fastNote', 'fastMinus', 'fastValue', 'fastPlus',
    'numMinus', 'numValue', 'numPlus', 'numHiddenNote', 'stepDefault', 'extsInput', 'recursiveInput',
    'qrBtn', 'qrOverlay', 'qrClose', 'qrUrl', 'qrSrcUrl', 'changelogBtn', 'changelogOverlay',
    'changelogList', 'changelogClose', 'clearDataBtn', 'helpOverlay', 'helpClose',
@@ -1674,6 +1692,7 @@ function init() {
   bindButton(els.nextPendingBtn, function () { gotoPending(1); });
   bindButton(els.undoBtn, undo);
   bindButton(els.ghostBtn, toggleGhost);
+  bindButton(els.soundBtn, toggleSound);
   bindButton(els.listBtn, toggleList);
   els.listClose.addEventListener('click', toggleList);
   els.listBody.addEventListener('click', function (e) {

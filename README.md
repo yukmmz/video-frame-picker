@@ -25,6 +25,7 @@ video, step to each moment, and record it.
   enter the fps — no value is ever guessed silently. Seeks land on the exact frame.
 - Play and slow / fast playback (0.1–5×: slider, typed value, presets) to get near a moment; pausing lands on the exact frame shown.
 - Zoom (wheel / pinch) and pan; overlay the previous frame faintly to spot the frame where something changes.
+- Sound on / off (🔇 button or `m`). Muted at first; your choice is remembered.
 - The time between consecutive picks (Δ) is shown on screen; a video list shows every video's status and picks.
 - Undo (⌘Z / Ctrl+Z) and a jump to the next unfinished video.
 - Japanese / English, full screen, and an **FB** button to send feedback to the developer.
@@ -52,6 +53,7 @@ video, step to each moment, and record it.
 | `N` / `P` | Next / previous unfinished video |
 | `⌘Z` / `Ctrl+Z` | Undo the last record, clear or exclude |
 | `o` | Overlay the previous frame |
+| `m` | Sound on / off |
 | `v` | Video list |
 | `0` | Reset the zoom (wheel / pinch to zoom, drag to pan) |
 | `?` / `Esc` | How to use / close windows |

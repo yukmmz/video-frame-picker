@@ -126,6 +126,13 @@ test('settings are sanitised', () => {
   assert.equal(C.hasExt('frame_timing.csv', C.DEFAULT_EXTS), false);
 });
 
+test('sound: muted by default, the stored choice is kept, m toggles it', () => {
+  assert.equal(C.defaultSettings().sound, false);
+  assert.equal(C.sanitizeSettings({ sound: true }).sound, true);
+  assert.equal(C.sanitizeSettings({ sound: 'yes' }).sound, false);
+  assert.deepEqual(C.keyAction({ key: 'm', code: 'KeyM' }), { type: 'toggleSound' });
+});
+
 test('keyAction: digits by physical key, so shift+digit works on JIS and US', () => {
   assert.deepEqual(C.keyAction({ key: '3', code: 'Digit3', shiftKey: false }), { type: 'record', slot: 3 });
   assert.deepEqual(C.keyAction({ key: '"', code: 'Digit2', shiftKey: true }), { type: 'clear', slot: 2 });   // JIS

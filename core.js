@@ -234,7 +234,7 @@ function applyRecords(anns, records, num) {
 
 function defaultSettings() {
   return { step: DEFAULT_STEP, num: 1, fastMult: FAST_MULTIPLIER,
-           exts: DEFAULT_EXTS.slice(), recursive: false, showHelp: true, showList: false, ghost: false };
+           exts: DEFAULT_EXTS.slice(), recursive: false, showHelp: true, showList: false, ghost: false, sound: false };
 }
 
 function isPosInt(v) { return typeof v === 'number' && isFinite(v) && Math.floor(v) === v && v >= 1; }
@@ -255,6 +255,7 @@ function sanitizeSettings(data) {
   if (typeof data.showHelp === 'boolean') out.showHelp = data.showHelp;
   if (typeof data.showList === 'boolean') out.showList = data.showList;
   if (typeof data.ghost === 'boolean') out.ghost = data.ghost;
+  if (typeof data.sound === 'boolean') out.sound = data.sound;
   return out;
 }
 
@@ -530,6 +531,7 @@ function keyAction(ev) {
     case 'P': return { type: 'prevPending' };
     case 'v': return { type: 'toggleList' };
     case 'o': return { type: 'toggleGhost' };
+    case 'm': return { type: 'toggleSound' };
   }
   return null;
 }
