@@ -6,7 +6,7 @@
 /* Single source of truth for the version and the URLs. The QR images encode
  * these same URLs, and the deploy check greps APP_VERSION out of the published
  * file — so bump it here and nowhere else. */
-var APP_VERSION = '1.1.0';
+var APP_VERSION = '1.2.0';
 var APP_URL = 'https://yukmmz.github.io/video-frame-picker/';
 var SRC_URL = 'https://github.com/yukmmz/video-frame-picker';
 /* Shared feedback endpoint (Google Apps Script web app, one for every yukmmz.github.io app).
@@ -17,6 +17,12 @@ var APP_ID = 'video-frame-picker';
 /* What changed, newest first. The first entry must match APP_VERSION (tested).
  * Written for users, in both languages. */
 var CHANGELOG = [
+  { version: '1.2.0', date: '2026-12-01', items: [
+    { ja: 'ご要望を受けて、2つのフレームの間が何秒か分かれば fps を計算できるようにしました（画面左上の fps を押し「区間の秒数から計算する」。フレームは「今のフレーム」で入れられます）',
+      en: 'By request: if you know how many seconds lie between two frames, the fps can now be worked out (click the fps at the top left, then "Work it out from a known time span"; "Current frame" fills in a frame)' },
+    { ja: 'スローモーション動画などで fps をファイルと違う値にしても、コマ送りはファイルどおり1コマずつ進むようにしました（秒の計算だけに入れた fps を使います）',
+      en: 'When the fps is set to a different value from the file (e.g. slow motion), stepping still moves one real frame at a time; the fps you set is used for the seconds' }
+  ] },
   { version: '1.1.0', date: '2026-10-12', items: [
     { ja: 'ご要望を受けて、動画の音を出せるようにしました（🔇 ボタンか m キー）。最初は今までどおり音なしで、選んだ状態は次に開いたときも残ります',
       en: 'By request: you can now turn the video sound on (the 🔇 button or the m key). It starts muted as before, and your choice is kept for next time' }
@@ -190,6 +196,17 @@ var STRINGS = {
     fpsMissingMsg: 'fps が分かりません。画面左上の fps を押して入力してください。',
     fpsMissingAction: 'fps が未設定のため、移動・記録ができません。fps を入力してください。',
     fpsSrc_header: 'ファイルの情報', fpsSrc_csv: 'CSV の値', fpsSrc_measured: '測定値', fpsSrc_user: '手入力',
+    fpsSrc_span: '区間から計算',
+    fpsSpanTitle: '区間の秒数から計算する',
+    fpsSpanHelp: '2つのフレームの間が何秒か分かれば（動画の最初と最後の間の長さ、画面に映ったストップウォッチなど）、fps を計算できます。フレームを選ぶときは、この窓を閉じてコマ送りし、画面左上の fps を押して戻ってきてください。入れた値は残っています。',
+    fpsSpanStart: '始まりのフレーム',
+    fpsSpanEnd: '終わりのフレーム',
+    fpsSpanSec: 'その間の秒数',
+    fpsSpanSecPlaceholder: '例: 0.5',
+    fpsSpanCur: '今のフレーム',
+    fpsSpanResult: '{n} コマ ÷ {sec} 秒 = {fps} fps（上の欄に入れました。コマ送りはファイルの刻みのままです）',
+    fpsSpanBad: '始まりと終わりに違うフレーム番号（0 以上の整数）を、秒数に 0 より大きい数を入れてください。',
+    fpsStepNote: 'コマ送りは {fps} fps',
     stepLine: 'step = {step} frame(s)   shift = x{mult} ({fast} frames)',
     stepTyping: 'step = {buf}_  (入力中… Enter=確定 / Esc=取消)',
     statusExcluded: 'status: 除外（EXCLUDED）',
@@ -312,6 +329,17 @@ var STRINGS = {
     fpsMissingMsg: 'The fps is unknown. Click the fps at the top left to enter it.',
     fpsMissingAction: 'The fps is not set, so you cannot move or record. Please enter the fps.',
     fpsSrc_header: 'from the file', fpsSrc_csv: 'from the CSV', fpsSrc_measured: 'measured', fpsSrc_user: 'entered',
+    fpsSrc_span: 'from a span',
+    fpsSpanTitle: 'Work it out from a known time span',
+    fpsSpanHelp: 'If you know how many seconds lie between two frames (the length from the first to the last frame, a stopwatch in the picture, …), the fps can be worked out. To pick a frame, close this window, step to it, and click the fps at the top left to come back. What you typed is kept.',
+    fpsSpanStart: 'Start frame',
+    fpsSpanEnd: 'End frame',
+    fpsSpanSec: 'Seconds between',
+    fpsSpanSecPlaceholder: 'e.g. 0.5',
+    fpsSpanCur: 'Current frame',
+    fpsSpanResult: '{n} frames ÷ {sec} s = {fps} fps (put in the field above; stepping still follows the file)',
+    fpsSpanBad: 'Enter two different frame numbers (whole numbers from 0) and seconds greater than 0.',
+    fpsStepNote: 'stepping at {fps} fps',
     stepLine: 'step = {step} frame(s)   shift = x{mult} ({fast} frames)',
     stepTyping: 'step = {buf}_  (typing… Enter=OK / Esc=cancel)',
     statusExcluded: 'status: EXCLUDED',

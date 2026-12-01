@@ -285,6 +285,24 @@
              data-i18n-placeholder="fpsPlaceholder" data-i18n-aria-label="fpsTitle">
     </label>
     <p id="fpsSuggest" class="fps-suggest"></p>
+    <!-- fps from a span of known length (two frames + the seconds between them). Fills #fpsInput. -->
+    <details id="fpsSpan" class="fps-span">
+      <summary data-i18n="fpsSpanTitle">区間の秒数から計算する</summary>
+      <p class="fps-help" data-i18n="fpsSpanHelp"></p>
+      <div class="fps-span-grid">
+        <label for="fpsSpanStart" data-i18n="fpsSpanStart">始まりのフレーム</label>
+        <input id="fpsSpanStart" class="text-input" type="text" inputmode="numeric" autocomplete="off" spellcheck="false">
+        <button id="fpsSpanStartCur" class="btn" type="button" data-i18n="fpsSpanCur">今のフレーム</button>
+        <label for="fpsSpanEnd" data-i18n="fpsSpanEnd">終わりのフレーム</label>
+        <input id="fpsSpanEnd" class="text-input" type="text" inputmode="numeric" autocomplete="off" spellcheck="false">
+        <button id="fpsSpanEndCur" class="btn" type="button" data-i18n="fpsSpanCur">今のフレーム</button>
+        <label for="fpsSpanSec" data-i18n="fpsSpanSec">その間の秒数</label>
+        <input id="fpsSpanSec" class="text-input" type="text" inputmode="decimal" autocomplete="off" spellcheck="false"
+               data-i18n-placeholder="fpsSpanSecPlaceholder">
+        <span></span>
+      </div>
+      <p id="fpsSpanResult" class="fps-suggest" role="status" aria-live="polite"></p>
+    </details>
     <p id="fpsError" class="feedback-status err" role="status" aria-live="polite"></p>
     <div class="feedback-actions">
       <button id="fpsCancel" class="btn" type="button" data-i18n="c.close">閉じる</button>

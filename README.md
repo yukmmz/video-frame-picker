@@ -23,6 +23,8 @@ video, step to each moment, and record it.
   (resume where you left off); elsewhere the work is auto-saved in the browser and exported with **Save CSV**.
 - Exact fps and frame count from MP4 / MOV / M4V headers; WebM / MKV are read, or measured by playing (and marked as measured); if that is not reliable you are asked to
   enter the fps — no value is ever guessed silently. Seeks land on the exact frame.
+- Don't know the fps but know how many seconds lie between two frames (the clip length, a stopwatch in the picture)? Click the fps and use
+  "Work it out from a known time span". For slow motion you can record at the capture rate while stepping still follows the file.
 - Play and slow / fast playback (0.1–5×: slider, typed value, presets) to get near a moment; pausing lands on the exact frame shown.
 - Zoom (wheel / pinch) and pan; overlay the previous frame faintly to spot the frame where something changes.
 - Sound on / off (🔇 button or `m`). Muted at first; your choice is remembered.

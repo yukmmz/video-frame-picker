@@ -338,6 +338,19 @@ function parseFps(text) {
   return f > 0 && f < 10000 ? f : null;
 }
 
+/** fps from a known span: frames `a` and `b` are `sec` seconds apart (e.g. a stopwatch
+ *  in the picture, or the first and last frame of a clip of known length).
+ *  Frame numbers are whole and >= 0, a != b, sec > 0; anything else gives null. */
+function fpsFromSpan(a, b, sec) {
+  var fa = Number(String(a).trim()), fb = Number(String(b).trim());
+  var s = parseFloat(String(sec).replace(',', '.'));
+  if (String(a).trim() === '' || String(b).trim() === '') return null;
+  if (!Number.isInteger(fa) || !Number.isInteger(fb) || fa < 0 || fb < 0 || fa === fb) return null;
+  if (!(s > 0)) return null;
+  var f = Math.abs(fb - fa) / s;
+  return f < 10000 ? f : null;
+}
+
 /* -------------------------------------------------------- MP4 / MOV header */
 
 /** Read a box header at `pos` in a DataView. Returns {type, size, header} or null. */
@@ -637,7 +650,7 @@ var api = {
   csvRecords: csvRecords, inferNumFromHeader: inferNumFromHeader, applyRecords: applyRecords,
   defaultSettings: defaultSettings, sanitizeSettings: sanitizeSettings,
   parseExts: parseExts, hasExt: hasExt, comparePaths: comparePaths, clampStep: clampStep,
-  fmtTime: fmtTime, frameToTime: frameToTime, snapFps: snapFps, analyzeGaps: analyzeGaps, parseFps: parseFps,
+  fmtTime: fmtTime, frameToTime: frameToTime, snapFps: snapFps, analyzeGaps: analyzeGaps, parseFps: parseFps, fpsFromSpan: fpsFromSpan,
   boxAt: boxAt, parseMoov: parseMoov, appleMetaInt: appleMetaInt, commonFps: commonFps, parseMkvFps: parseMkvFps,
   keyAction: keyAction, moveFrame: moveFrame, nextPendingIndex: nextPendingIndex, intervals: intervals,
   snapshot: snapshot, restore: restore, SPEEDS: SPEEDS, MIN_SPEED: MIN_SPEED, MAX_SPEED: MAX_SPEED, clampSpeed: clampSpeed,

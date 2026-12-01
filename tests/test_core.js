@@ -162,6 +162,13 @@ test('fps helpers', () => {
   assert.equal(C.parseFps('59,94'), 59.94);
   assert.equal(C.parseFps('0'), null);
   assert.equal(C.parseFps('abc'), null);
+  assert.equal(C.fpsFromSpan(0, 1199, 5), 239.8);              // first to last frame of a 5 s clip
+  assert.equal(C.fpsFromSpan('300', '60', '1'), 240);          // order does not matter; text is fine
+  assert.equal(C.fpsFromSpan(10, 10, 1), null);
+  assert.equal(C.fpsFromSpan(0, 1.5, 1), null);
+  assert.equal(C.fpsFromSpan('', 10, 1), null);
+  assert.equal(C.fpsFromSpan(0, 10, 0), null);
+  assert.equal(C.fpsFromSpan(-1, 10, 1), null);
 });
 
 test('keys added over the Python version', () => {
@@ -328,7 +335,7 @@ test('every t() key in main.js exists', () => {
     if (m[1].endsWith('_')) continue;   // a prefix completed at run time (fpsSrc_*)
     assert.ok(m[1] in S.STRINGS.ja, 'missing key ' + m[1]);
   }
-  for (const src of ['header', 'csv', 'measured', 'user']) assert.ok('fpsSrc_' + src in S.STRINGS.ja);
+  for (const src of ['header', 'csv', 'measured', 'user', 'span']) assert.ok('fpsSrc_' + src in S.STRINGS.ja);
 });
 
 test('feedback goes to the shared endpoint as this app', () => {

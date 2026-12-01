@@ -78,7 +78,8 @@ function writeWork() {
   w.num = S.num;
   for (var i = 0; i < S.anns.length; i++) {
     var a = S.anns[i];
-    w.items[a.filename] = { fps: a.fps, fpsSource: S.items[i].fpsSource, frames: a.frames.slice(), excluded: a.excluded };
+    w.items[a.filename] = { fps: a.fps, fpsSource: S.items[i].fpsSource, stepFps: S.items[i].stepFps || null,
+                            frames: a.frames.slice(), excluded: a.excluded };
   }
   lsSet(WORK_KEY, JSON.stringify(w));
 }
@@ -191,6 +192,9 @@ async function startSession(mode, entries, opts) {
                  frames: meta && meta.frames ? meta.frames : null,
                  fps: meta && meta.fps ? meta.fps : null,
                  fpsSource: meta && meta.fps ? 'header' : null,
+                 // the file's own time base, used for stepping even when the recorded fps differs (slow motion)
+                 headerFps: meta && meta.fps ? meta.fps : null,
+                 stepFps: null,
                  slowmo: !!(meta && meta.slowmoHint) });
   }
 
@@ -237,6 +241,8 @@ async function startSession(mode, entries, opts) {
   }
   // fps the file did not give but the CSV / saved work did: use it, and say where it came from.
   for (i = 0; i < items.length; i++) {
+    var savedStep = !csv && work && work.items[items[i].name];
+    if (!items[i].headerFps && savedStep && savedStep.stepFps > 0) items[i].stepFps = savedStep.stepFps;
     if (items[i].fps || !S.anns[i].fps) continue;
     items[i].fps = S.anns[i].fps;
     var saved = !csv && work && work.items[items[i].name];
@@ -353,9 +359,11 @@ function confirmFps(e) {
     if (f === null) {                          // left empty: measured (and confirmed) when opened
       it.fps = a.fps = null;
       it.fpsSource = null;
+      it.stepFps = null;
     } else if (changed[i]) {
       it.fps = a.fps = f;
       it.fpsSource = 'user';
+      if (!it.headerFps) it.stepFps = f;
     }
     it.fpsConfirmed = f !== null;
   });
@@ -535,21 +543,33 @@ function afterMeasure(res) {
 
 function fpsKnown() {
   var item = curItem(), a = curAnn();
-  S.total = item.frames || Math.max(1, Math.round(els.video.duration * a.fps));
+  S.total = item.frames || Math.max(1, Math.round(els.video.duration * stepFps()));
   S.cur = C.moveFrame(S.cur, 0, S.total);
   hideVideoMsg();
   requestSeek();
   render();
 }
 
+/** `source` 'span' (computed from a span of known length) changes only the fps
+ *  used for seconds; stepping keeps its time base. */
 function setFps(fps, source) {
-  curAnn().fps = curItem().fps = fps;
-  curItem().fpsSource = source;
+  var item = curItem();
+  curAnn().fps = item.fps = fps;
+  item.fpsSource = source;
+  if (!item.headerFps && source !== 'span') item.stepFps = fps;
   persist();
   if (S.videoOk) fpsKnown(); else render();
 }
 
 function fpsReady() { return S.videoOk && !!curAnn().fps; }
+
+/** fps that maps frame numbers to video time (stepping, playback, frame count).
+ *  The file's own rate when it has one; the recorded fps (curAnn().fps) is used
+ *  only for seconds, so a slow-motion clip can be recorded at its capture rate. */
+function stepFps() {
+  var item = curItem();
+  return item.headerFps || item.stepFps || curAnn().fps;
+}
 
 function fmtFps(f) { return String(+f.toFixed(3)); }
 
@@ -599,6 +619,7 @@ function openFpsDialog(reasonKey) {
   els.fpsSuggest.textContent = reason !== 'fpsReasonEdit' && S.fpsSuggestion ? t('fpsSuggest', { fps: fmtFps(S.fpsSuggestion) }) : '';
   els.fpsError.textContent = '';
   els.fpsMeasureBtn.disabled = !S.videoOk;
+  prepareSpan();
   els.fpsOverlay.hidden = false;
   els.fpsInput.focus();
   els.fpsInput.select();
@@ -612,7 +633,52 @@ function applyFpsInput(e) {
   if (!f) { els.fpsError.textContent = t('fpsInvalid'); return; }
   closeFpsDialog();
   var measured = S.fpsSuggestion && Math.abs(f - S.fpsSuggestion) < 1e-9 && !curAnn().fps;
-  setFps(f, measured ? 'measured' : 'user');
+  var fromSpan = spanFps !== null && Math.abs(f - +spanFps.toFixed(6)) < 1e-9;
+  setFps(f, fromSpan ? 'span' : measured ? 'measured' : 'user');
+}
+
+/* ---- fps from a span of known length: two frames and the seconds between them.
+ * The frame numbers are the file's own frames (stepping), so the result is the
+ * capture rate even for slow motion. What was typed stays while the same video
+ * is open, so the dialog can be closed to step to the end frame and reopened. */
+
+var spanKey = null, spanFps = null;
+
+function prepareSpan() {
+  var key = S.idx + ':' + curAnn().filename;
+  if (key !== spanKey) {
+    spanKey = key;
+    els.fpsSpanStart.value = '';
+    els.fpsSpanEnd.value = '';
+    els.fpsSpanSec.value = '';
+    if (fpsReady()) {   // the first and last frame are a common case
+      els.fpsSpanStart.value = '0';
+      els.fpsSpanEnd.value = String(Math.max(0, S.total - 1));
+    }
+  }
+  els.fpsSpanStartCur.disabled = els.fpsSpanEndCur.disabled = !fpsReady();
+  updateSpan(false);
+}
+
+/** Recompute; when `fill`, put a valid result into the fps field. */
+function updateSpan(fill) {
+  var a = els.fpsSpanStart.value, b = els.fpsSpanEnd.value, sec = els.fpsSpanSec.value;
+  spanFps = C.fpsFromSpan(a, b, sec);
+  if (spanFps === null) {
+    els.fpsSpanResult.textContent = sec.trim() === '' ? '' : t('fpsSpanBad');
+    return;
+  }
+  var frames = Math.abs(+b - +a);
+  els.fpsSpanResult.textContent = t('fpsSpanResult', { fps: fmtFps(spanFps), n: frames, sec: sec.trim() });
+  if (fill) { els.fpsInput.value = String(+spanFps.toFixed(6)); els.fpsError.textContent = ''; }
+}
+
+function initFpsSpan() {
+  [els.fpsSpanStart, els.fpsSpanEnd, els.fpsSpanSec].forEach(function (inp) {
+    inp.addEventListener('input', function () { updateSpan(true); });
+  });
+  els.fpsSpanStartCur.addEventListener('click', function () { els.fpsSpanStart.value = String(S.cur); updateSpan(true); });
+  els.fpsSpanEndCur.addEventListener('click', function () { els.fpsSpanEnd.value = String(S.cur); updateSpan(true); });
 }
 
 async function remeasureFps() {
@@ -640,7 +706,7 @@ function requestSeek() {
   if (!fpsReady()) return;
   if (seeking) { seekPending = true; return; }
   seeking = true;
-  els.video.currentTime = C.frameToTime(S.cur, curAnn().fps, els.video.duration);
+  els.video.currentTime = C.frameToTime(S.cur, stepFps(), els.video.duration);
   syncGhost();
 }
 
@@ -650,7 +716,7 @@ function syncGhost() {
   var show = settings.ghost && fpsReady() && !S.playing && S.cur > 0;
   if (!show) { els.ghost.hidden = true; return; }
   if (!els.ghost.getAttribute('src')) { els.ghost.src = currentUrl; els.ghost.load(); }
-  var target = C.frameToTime(S.cur - 1, curAnn().fps, els.video.duration);
+  var target = C.frameToTime(S.cur - 1, stepFps(), els.video.duration);
   var go = function () { els.ghost.currentTime = target; els.ghost.hidden = false; };
   if (els.ghost.readyState >= 1) go();
   else els.ghost.addEventListener('loadedmetadata', go, { once: true });
@@ -681,7 +747,7 @@ function toggleSound() {
 function togglePlay() {
   if (!S.anns.length || needFps()) return;
   if (S.playing) { pausePlay(); return; }
-  if (S.cur >= S.total - 1) { S.cur = 0; els.video.currentTime = C.frameToTime(0, curAnn().fps); }
+  if (S.cur >= S.total - 1) { S.cur = 0; els.video.currentTime = C.frameToTime(0, stepFps()); }
   S.playing = true;
   els.ghost.hidden = true;
   els.video.playbackRate = S.speed;
@@ -694,14 +760,14 @@ function togglePlay() {
 /** While playing, follow the frame actually presented. */
 function onPlayFrame(now, md) {
   if (!S.playing) return;
-  S.cur = Math.min(C.frameAtTime(md.mediaTime, curAnn().fps), S.total - 1);
+  S.cur = Math.min(C.frameAtTime(md.mediaTime, stepFps()), S.total - 1);
   render();
   els.video.requestVideoFrameCallback(onPlayFrame);
 }
 
 function onTimeUpdate() {   // browsers without requestVideoFrameCallback
   if (!S.playing || els.video.requestVideoFrameCallback) return;
-  S.cur = Math.min(C.frameAtTime(els.video.currentTime, curAnn().fps), S.total - 1);
+  S.cur = Math.min(C.frameAtTime(els.video.currentTime, stepFps()), S.total - 1);
   render();
 }
 
@@ -712,7 +778,7 @@ function pausePlay() {
   els.video.pause();
   // S.cur already follows the presented frame (requestVideoFrameCallback); otherwise use the clock
   if (!els.video.requestVideoFrameCallback) {
-    S.cur = Math.min(C.frameAtTime(els.video.currentTime, curAnn().fps), S.total - 1);
+    S.cur = Math.min(C.frameAtTime(els.video.currentTime, stepFps()), S.total - 1);
   }
   requestSeek();
   render();
@@ -1034,6 +1100,8 @@ function renderInfo() {
   var src = curItem().fpsSource;
   var fpsText = fps ? fps.toFixed(3) + (src && src !== 'header' ? ' (' + fpsSourceLabel(src) + ')' : '')
                     : t('fpsUnknown');
+  // recorded fps differs from the file's time base (slow motion): say what stepping uses
+  if (fps && Math.abs(stepFps() - fps) > 1e-6) fpsText += ' · ' + t('fpsStepNote', { fps: fmtFps(stepFps()) });
   html += line(esc(t('frameLine', { fps: '\u0000', cur: S.cur, last: last,
                                     time: C.fmtTime(S.cur, fps), sec: fps ? (S.cur / fps).toFixed(3) : '--' }))
                .replace('\u0000', '<span class="fps-link' + (fps ? '' : ' fps-missing') + '" id="fpsLink" title="' + esc(t('fpsEditTitle')) + '">' +
@@ -1635,7 +1703,8 @@ function init() {
    'feedbackStatus', 'feedbackSend', 'feedbackClose',
    'fpsOverlay', 'fpsForm', 'fpsReason', 'fpsInput', 'fpsSuggest', 'fpsError', 'fpsMeasureBtn', 'fpsCancel',
    'fpsConfirmOverlay', 'fpsConfirmForm', 'fpscLead', 'fpscSlowmo', 'fpscAll', 'fpscPresets', 'fpscToggle',
-   'fpscTable', 'fpscError'
+   'fpscTable', 'fpscError',
+   'fpsSpan', 'fpsSpanStart', 'fpsSpanEnd', 'fpsSpanSec', 'fpsSpanStartCur', 'fpsSpanEndCur', 'fpsSpanResult'
   ].forEach(function (id) { els[id] = document.getElementById(id); });
   els.settingsBtn = document.getElementById('settings-btn');
   els.settingsPanel = document.getElementById('settings-panel');
@@ -1740,6 +1809,7 @@ function init() {
   els.fpsForm.addEventListener('submit', applyFpsInput);
   els.fpsCancel.addEventListener('click', closeFpsDialog);
   els.fpsMeasureBtn.addEventListener('click', remeasureFps);
+  initFpsSpan();
   els.fpsOverlay.addEventListener('keydown', function (event) {
     if (event.key === 'Escape') closeFpsDialog();
   });
